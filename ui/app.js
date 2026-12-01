@@ -412,6 +412,49 @@ async function handleAction(button) {
       await runUpdate(action.slice(7));
       break;
     case 'quota-refresh': await refreshQuota(id); break;
+    case 'agent-relogin':
+      open({kind: 'agent-relogin', id});
+      break;
+    case 'agent-relogin-open':
+    case 'agent-relogin-check': {
+      const account = findAccount(id);
+      const screen = current();
+      if (screen?.checking) break;
+      const status = byId('agent-relogin-status');
+      const checking = action === 'agent-relogin-check';
+      screen.checking = true;
+      button.disabled = true;
+      dialog.querySelector('.form-error').textContent = '';
+      try {
+        if (!checking) {
+          status.textContent = '正在打开此账号的客户端…';
+          const login = ['codex-cli', 'claude-code'].includes(account.agentClient);
+          await native('launchAgent', {id, login});
+          if (current() === screen) status.textContent = '完成登录后，回到这里点击「检查登录结果」。';
+          break;
+        }
+        status.textContent = '正在检查客户端登录状态…';
+        const result = await native('agentQuota', {id, client: account.agentClient, refresh: true});
+        if (current() !== screen) break;
+        if (result.auth === 'desktop-in' || (result.auth === 'in' && result.emailVerified)) {
+          invalidateQuota(id);
+          back();
+          syncQuotaPanels();
+          notice('已登录此账号');
+        } else {
+          status.textContent = result.message || '暂未核实邮箱。请打开客户端的账号菜单后再检查。';
+        }
+      } catch (error) {
+        if (current() === screen) {
+          status.textContent = '';
+          report(error.message);
+        }
+      } finally {
+        screen.checking = false;
+        if (button.isConnected) button.disabled = false;
+      }
+      break;
+    }
     case 'quota-link':
       await beginGoogle(id);
       break;

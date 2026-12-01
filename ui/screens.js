@@ -211,6 +211,22 @@ function settings(screen) {
 export function paintScreen(vault, screen) {
   const content = byId('sheet-content');
   switch (screen.kind) {
+    case 'agent-relogin': {
+      const account = vault.accounts.find(a => a.id === screen.id);
+      const terminal = ['codex-cli', 'claude-code'].includes(account.agentClient);
+      const label = getClient(account.agentClient)?.label || '客户端';
+      const instructions = terminal
+        ? '在打开的终端按提示授权，并在浏览器选择下方账号。'
+        : '在打开的客户端里打开账号菜单。若有「切换账号」，请选择下方账号。否则先退出当前账号，再用下方账号登录。';
+      content.innerHTML = frame('重新登录 ' + escape(label), `<p class="sheet-desc">目标账号 <strong>${escape(account.login)}</strong></p>
+        <p class="sheet-desc">${instructions}</p>
+        <p class="sheet-desc" id="agent-relogin-status" role="status"></p>${formError}
+        <div class="sheet-actions">
+          <button type="button" class="text-button" data-action="agent-relogin-check" data-id="${account.id}">检查登录结果</button>
+          <button type="button" class="primary" data-action="agent-relogin-open" data-id="${account.id}">${terminal ? '开始登录' : '打开客户端'}</button>
+        </div>`);
+      break;
+    }
     case 'updates':
       content.innerHTML = frame('软件更新', updatePanel());
       paintUpdates();

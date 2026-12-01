@@ -52,6 +52,9 @@ function paint(panel, entry) {
     if (auth === 'desktop-out') tools.push(action('desktop-signin', '继续桌面登录'));
     tools.push(action('quota-link', data.quotaAuth === 'authorized' ? '重新授权额度' : '授权额度查询'));
   }
+  if (auth === 'mismatch' || auth === 'desktop-mismatch' || auth === 'expired') {
+    tools.push(action('agent-relogin', '重新登录'));
+  }
   tools.push(`<button type="button" class="text-button" data-action="quota-refresh" data-id="${id}" ${entry?.busy ? 'disabled' : ''}>${icon('arrow-repeat')}${entry?.busy ? '查询中' : '刷新'}</button>`);
   const first = rows.find(r => r.remaining != null && (!r.reset || r.reset > now));
   const summary = !rows.length ? '模型额度' : first ? `${escape(first.model)} · ${escape(first.period)}剩余 ${percent(first.remaining)}` : '模型额度待更新';

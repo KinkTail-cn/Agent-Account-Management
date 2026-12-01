@@ -19,6 +19,7 @@ namespace KeyIsle
     {
         public string state, message, auth = "unknown";
         public string quotaAuth;
+        public bool emailVerified;
         public QuotaReport report;
         public long checkedAt;
     }
@@ -142,12 +143,13 @@ namespace KeyIsle
             return reply;
         }
 
-        private static void CheckIdentity(string expected, object identity)
+        private static bool CheckIdentity(string expected, object identity)
         {
             string email = QuotaData.Text(QuotaData.Field(identity, "email"));
             if (email != null && !String.IsNullOrEmpty(expected) && expected.Contains("@")
                 && !email.Equals(expected.Trim(), StringComparison.OrdinalIgnoreCase))
                 throw new QuotaException("mismatch", "客户端登录邮箱与这条账号记录不符，请核对登录身份。");
+            return email != null && !String.IsNullOrEmpty(expected) && email.Equals(expected.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         private static void ReadClaudeStatus(string id, string login, QuotaReply reply, CancellationToken token)
@@ -158,7 +160,7 @@ namespace KeyIsle
             object loggedIn = QuotaData.Field(identity, "loggedIn");
             if (Object.Equals(loggedIn, false)) throw new QuotaException("login", "请先在 Claude Code 中登录此账号。");
             if (!Object.Equals(loggedIn, true)) throw new QuotaException("error", "Claude Code 暂未返回登录状态。");
-            CheckIdentity(login, identity);
+            reply.emailVerified = CheckIdentity(login, identity);
             reply.auth = "in";
         }
 
@@ -172,7 +174,7 @@ namespace KeyIsle
                 var identity = Rpc(process, 2, "account/read", new { refreshToken = false });
                 object account = QuotaData.Field(identity, "account");
                 if (account == null) throw new QuotaException("login", "请先在这个账号的客户端登录 ChatGPT，再刷新额度。");
-                CheckIdentity(login, account);
+                reply.emailVerified = CheckIdentity(login, account);
                 reply.auth = "in";
                 string type = QuotaData.Field(account, "type") as string;
                 if (String.Equals(type, "apiKey", StringComparison.OrdinalIgnoreCase))
