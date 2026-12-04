@@ -248,6 +248,10 @@ namespace KeyIsle
                 case "login": text = account.login; break;
                 case "password": text = account.password; break;
                 case "website": text = account.website; break;
+                case "otp-secret":
+                    if (account.otp == null) throw new InvalidDataException("此账号尚未绑定 2FA。");
+                    text = account.otp.secret;
+                    break;
                 case "otp":
                     if (account.otp == null) throw new InvalidDataException("此账号尚未绑定 2FA。");
                     var window = Totp.Generate(account.otp, Totp.NowSeconds());
@@ -259,7 +263,7 @@ namespace KeyIsle
             if (String.IsNullOrEmpty(text)) return;
             var data = new DataObject();
             data.SetText(text, TextDataFormat.UnicodeText);
-            bool sensitive = field == "password" || field == "otp";
+            bool sensitive = field == "password" || field == "otp" || field == "otp-secret";
             if (sensitive)
             {
                 data.SetData("CanIncludeInClipboardHistory", new MemoryStream(new byte[4]));

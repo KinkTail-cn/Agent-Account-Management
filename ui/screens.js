@@ -103,10 +103,13 @@ function accountDetail(vault, screen) {
   const note = account.note
     ? `<div class="note-block"><small>备注</small><p>${escape(account.note)}</p></div>`
     : '';
+  const otpSecret = account.otp
+    ? field('2FA 密钥（长码）', '<strong class="secret">••••••••</strong>', copy('otp-secret', '2FA 密钥'))
+    : '';
   return frame(
     '账号详情',
     `<div class="detail-top"><div class="detail-ident">${accountIcon(account)}<div><h3>${escape(account.name)}</h3>${groupChip(group)}</div></div>${favoriteButton(account)}</div>
-    ${account.otp ? codePanel(account) : ''}<div class="detail-fieldset">${login}${password}${website}${field('账号状态 · 手动标记', recordBadge(account, true))}</div>${note}
+    ${account.otp ? codePanel(account) : ''}<div class="detail-fieldset">${login}${password}${otpSecret}${website}${field('账号状态 · 手动标记', recordBadge(account, true))}</div>${note}
     ${account.agentClient ? `<div class="detail-agent"><span>${icon('window-stack')} ${escape(getClient(account.agentClient)?.label)}</span><button type="button" class="secondary" data-action="launch-agent" data-id="${account.id}">打开客户端 ${icon('box-arrow-up-right')}</button></div>` : ''}
     ${account.agentClient ? quotaPanel(account) : ''}
     <div class="detail-dates">创建于 ${dateLabel(account.created, true)}<br>更新于 ${dateLabel(account.updated, true)}</div>

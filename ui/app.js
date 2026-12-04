@@ -606,7 +606,7 @@ async function handleAction(button) {
       break;
     case 'copy':
       await native('copy', {id, field});
-      notice(field === 'otp' ? '验证码已复制' : field === 'password' ? '密码已复制' : '已复制');
+      notice({otp: '验证码已复制', 'otp-secret': '2FA 密钥已复制', password: '密码已复制'}[field] || '已复制');
       break;
     case 'open-website':
       await native('openWebsite', id);
