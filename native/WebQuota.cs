@@ -19,6 +19,7 @@ namespace KeyIsle
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hwnd);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CommandLineToArgvW(string line, out int length);
         [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 
@@ -45,12 +46,14 @@ namespace KeyIsle
         internal static List<IntPtr> WindowsFor(string id, string client, bool includeMinimized = false)
         {
             bool google = AntigravityLogin.IsGoogle(client);
+            bool chatgpt = client == "chatgpt-desktop";
             var profile = Path.Combine(google ? AntigravityLogin.DesktopProfile(id, client) : Path.Combine(AgentSessions.ProfileRoot(id), client), "UserData");
             var result = new List<IntPtr>();
             if (!Directory.Exists(profile)) return result;
             var pids = new HashSet<uint>();
             // Limit the WMI query to this record's generated GUID, then check the full argument exactly.
-            string image = google ? (client == "antigravity-app" ? "Name='Antigravity.exe'" : "Name='Antigravity IDE.exe'") : "(Name='chrome.exe' OR Name='msedge.exe')";
+            string image = google ? (client == "antigravity-app" ? "Name='Antigravity.exe'" : "Name='Antigravity IDE.exe'")
+                : chatgpt ? "(Name='ChatGPT.exe' OR Name='Codex.exe')" : "(Name='chrome.exe' OR Name='msedge.exe')";
             string expectedImage = google ? AgentSessions.InstalledPath(client) : null;
             if (google && expectedImage == null) return result;
             string query = "SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE " + image + " AND CommandLine LIKE '%" + Guid.Parse(id).ToString("D") + "%'";
@@ -64,7 +67,8 @@ namespace KeyIsle
             EnumWindows((handle, unused) => {
                 uint pid;
                 GetWindowThreadProcessId(handle, out pid);
-                if (pids.Contains(pid) && IsWindowVisible(handle) && (includeMinimized || !IsIconic(handle))) result.Add(handle);
+                if (pids.Contains(pid) && IsWindowVisible(handle) && (!chatgpt || GetWindowTextLength(handle) > 0)
+                    && (includeMinimized || !IsIconic(handle))) result.Add(handle);
                 return result.Count < 12;
             }, IntPtr.Zero);
             return result;

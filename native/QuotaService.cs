@@ -164,7 +164,33 @@ namespace KeyIsle
             reply.auth = "in";
         }
 
-        private static QuotaReport ReadCodex(string id, string client, string login, QuotaReply reply, CancellationToken token)
+        internal async Task<string> CheckChatGptSession(Account account)
+        {
+            var token = lifetime.Token;
+            await slots.WaitAsync(token);
+            try
+            {
+                return await Task.Run(() => {
+                    try
+                    {
+                        var reply = new QuotaReply();
+                        ReadCodex(account.id, account.agentClient, account.login, reply, token, false);
+                        return reply.emailVerified ? "verified" : "unknown";
+                    }
+                    catch (QuotaException failure)
+                    {
+                        if (failure.State == "login" || failure.State == "reauth") return "signed-out";
+                        if (failure.State == "mismatch") return "mismatch";
+                        return "unknown";
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception) { return "unknown"; }
+                }, token);
+            }
+            finally { slots.Release(); }
+        }
+
+        private static QuotaReport ReadCodex(string id, string client, string login, QuotaReply reply, CancellationToken token, bool readQuota = true)
         {
             var start = AgentSessions.QuotaCommand(id, client);
             start.Arguments = "app-server --listen stdio://";
@@ -176,6 +202,7 @@ namespace KeyIsle
                 if (account == null) throw new QuotaException("login", "请先在这个账号的客户端登录 ChatGPT，再刷新额度。");
                 reply.emailVerified = CheckIdentity(login, account);
                 reply.auth = "in";
+                if (!readQuota) return null;
                 string type = QuotaData.Field(account, "type") as string;
                 if (String.Equals(type, "apiKey", StringComparison.OrdinalIgnoreCase))
                     throw new QuotaException("plan", "此环境使用 API 密钥，Codex 订阅额度仅适用于 ChatGPT 登录。");

@@ -193,6 +193,13 @@ namespace KeyIsle
                         var selection = (Dictionary<string, object>)payload;
                         var target = store.Load().accounts.First(a => a.id == (string)selection["id"]);
                         bool login = (bool)selection["login"];
+                        if (target.agentClient == "chatgpt-desktop")
+                        {
+                            bool foreground = await agents.OpenChatGptDesktop(target);
+                            string identity = await quotas.CheckChatGptSession(target);
+                            value = new { focused = foreground, identity = identity };
+                            break;
+                        }
                         bool focused = agents.Launch(target, login);
                         value = focused;
                         if (AntigravityLogin.IsGoogle(target.agentClient))

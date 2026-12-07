@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace KeyIsle
 {
@@ -273,6 +274,8 @@ namespace KeyIsle
         [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FlashInfo info);
         [DllImport("kernel32.dll")] private static extern bool AttachConsole(uint pid);
         [DllImport("kernel32.dll")] private static extern IntPtr GetConsoleWindow();
         [DllImport("kernel32.dll")] private static extern bool FreeConsole();
@@ -282,6 +285,35 @@ namespace KeyIsle
             if (window == IntPtr.Zero || !IsWindowVisible(window)) return false;
             if (IsIconic(window)) ShowWindowAsync(window, 9);
             return SetForegroundWindow(window);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FlashInfo
+        {
+            public uint Size;
+            public IntPtr Window;
+            public uint Flags, Count, Timeout;
+        }
+
+        internal async Task<bool> OpenChatGptDesktop(Account account)
+        {
+            var windows = await Task.Run(() => WebQuota.WindowsFor(account.id, account.agentClient, true));
+            if (windows.Count == 0)
+            {
+                Launch(account, false);
+                var clock = Stopwatch.StartNew();
+                do
+                {
+                    await Task.Delay(350);
+                    windows = await Task.Run(() => WebQuota.WindowsFor(account.id, account.agentClient, true));
+                } while (windows.Count == 0 && clock.ElapsedMilliseconds < 16000);
+            }
+            if (windows.Count == 0)
+                throw new InvalidOperationException("未找到这个账号的 ChatGPT 窗口，请稍后再试。");
+            if (windows.Contains(GetForegroundWindow()) || windows.Any(FocusWindow)) return true;
+            var flash = new FlashInfo { Size = (uint)Marshal.SizeOf(typeof(FlashInfo)), Window = windows[0], Flags = 2, Count = 4 };
+            FlashWindowEx(ref flash);
+            return false;
         }
 
         private static bool Focus(Process process, bool terminal)

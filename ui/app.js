@@ -504,6 +504,7 @@ async function handleAction(button) {
     case 'launch-agent': {
       const account = findAccount(id);
       const google = account.agentClient?.startsWith('antigravity');
+      const chatgptDesktop = account.agentClient === 'chatgpt-desktop';
       const welcome = google && (action === 'desktop-signin' || !account.agentLastOpened);
       if (welcome) notice('正在打开此账号的桌面登录窗口…');
       let launched;
@@ -513,6 +514,18 @@ async function handleAction(button) {
         next.accounts.find(a => a.id === id).agentLastOpened = Date.now();
       }, () => {
         if (current()?.kind === 'google-login') closeSheet();
+        if (chatgptDesktop) {
+          if (launched.identity === 'mismatch' || launched.identity === 'signed-out') {
+            open({kind: 'agent-relogin', id});
+            byId('agent-relogin-status').textContent = launched.identity === 'mismatch'
+              ? '当前登录邮箱与这条记录不符。' : '此账号的 ChatGPT 窗口需要登录。';
+          } else if (!launched.focused) {
+            notice('目标窗口已打开，请点击任务栏中闪烁的 ChatGPT 图标。');
+          } else {
+            notice(launched.identity === 'verified' ? '已切换到对应的 ChatGPT 窗口' : '已打开目标窗口，登录邮箱暂未核实。');
+          }
+          return;
+        }
         const desktopMessage = google && {
           signInStarted: '已启动桌面登录，请在浏览器选择对应账号。',
           onboarding: '桌面客户端已进入首次设置，请在窗口中继续。',
