@@ -1,5 +1,6 @@
 import {native} from './bridge.js';
 import {parseAccountRows, parseAccountText, importAssistantChannel, showAssistantModels} from './account-assistant.js';
+import {resetAssistantChat, sendAssistantChat, showAssistantAccounts} from './assistant-chat.js';
 import {initializeUpdates, runUpdate} from './updates.js';
 import {byId, escape, icon} from './components.js';
 import {renderLibrary} from './library.js';
@@ -160,7 +161,7 @@ function finishClose() {
   clearTimeout(closeTimer);
   clearTimeout(passwordTimer);
   clearTimeout(googleTimer);
-  dialog.classList.remove('closing', 'drawer');
+  dialog.classList.remove('closing', 'drawer', 'assistant-chat-sheet');
   if (dialog.contains(byId('toast'))) document.body.append(byId('toast'));
   dialog.close();
   byId('sheet-content').replaceChildren();
@@ -247,13 +248,7 @@ async function prepareAssistantAccount(form) {
       });
       return;
     }
-    const description = byId('assistant-description').value.trim();
-    if (byId('assistant-channel').value.trim()) throw new Error('请先保存输入的模型通道配置。');
-    const suggestion = description
-      ? await native('assistantSuggest', {model: byId('assistant-model').value, description})
-      : {};
-    if (current() !== screen) return;
-    const {draft, notices} = parseAccountText(text, vault.groups, suggestion);
+    const {draft, notices} = parseAccountText(text, vault.groups);
     if (notices.length) throw new Error(notices.join(' '));
     if (draft.agentClient && !getClient(draft.agentClient)) throw new Error('请填写可用的客户端。');
     if (!draft.name) draft.name = draft.login;
@@ -466,11 +461,13 @@ function sortMenu() {
 async function handleAction(button) {
   const {action, id, value, field} = button.dataset;
   switch (action) {
+    case 'assistant-new-chat': resetAssistantChat(); break;
     case 'account-assistant': {
       const screen = {kind: 'account-assistant'};
       open(screen);
       const settings = await native('assistantDefaults');
       if (current() === screen) {
+        screen.models = settings.models;
         showAssistantModels(settings.models);
         byId('assistant-status').textContent = settings.configured ? '通道已保存。可刷新通道模型列表。' : '';
       }
@@ -491,6 +488,8 @@ async function handleAction(button) {
         if (current() !== screen) break;
         showAssistantModels(models, true);
         byId('assistant-status').textContent = models.length ? `找到 ${models.length} 个可选模型。` : '通道未列出 GPT‑6.2 或 GPT‑6.3 模型。';
+      } catch (error) {
+        if (current() === screen) byId('assistant-status').textContent = error.message;
       } finally { screen.busy = false; button.disabled = false; }
       break;
     }
@@ -849,6 +848,10 @@ document.addEventListener('click', (event) => {
 document.addEventListener('submit', (event) => {
   event.preventDefault();
   if (saving) return;
+  if (event.target.id === 'assistant-chat-form') {
+    sendAssistantChat();
+    return;
+  }
   if (event.target.id === 'assistant-form') {
     prepareAssistantAccount(event.target).catch(error => {
       if (event.target.isConnected) report(error.message);
@@ -895,6 +898,7 @@ document.addEventListener('submit', (event) => {
 });
 
 dialog.addEventListener('input', (event) => {
+  if (event.target.id === 'assistant-account-search') showAssistantAccounts(vault.accounts, event.target.value);
   event.target.setCustomValidity?.('');
   const error = dialog.querySelector('.form-error');
   if (error) error.textContent = '';
@@ -950,6 +954,11 @@ dialog.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (event.target.id === 'assistant-chat-input' && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!saving) sendAssistantChat();
+    return;
+  }
   if (!vault || event.isComposing || saving) return;
   if (dialog.open) {
     if (dialog.querySelector('form') && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {

@@ -16,6 +16,8 @@ import {codePanel} from './codes.js';
 import {bindingForm, clientPicker, getClient} from './agents.js';
 import {quotaPanel} from './quota.js';
 import {updatePanel, paintUpdates} from './updates.js';
+import {paintAssistantChat, showAssistantAccounts} from './assistant-chat.js';
+import {showAssistantModels} from './account-assistant.js';
 
 const optional = '<span class="optional">选填</span>';
 const formError = '<p class="form-error" role="alert"></p>';
@@ -215,10 +217,30 @@ export function paintScreen(vault, screen) {
   const content = byId('sheet-content');
   switch (screen.kind) {
     case 'account-assistant':
-      content.innerHTML = frame('账号助手', `<form class="sheet-form" id="assistant-form" autocomplete="off">
+      content.innerHTML = frame('账号助手', `<div class="assistant-page">
+        <div class="assistant-toolbar">
+          <button type="button" class="secondary" id="assistant-chat-new" data-action="assistant-new-chat">${icon('plus-lg')} 新建对话</button>
+          <label class="assistant-model-label"><span>模型</span><select id="assistant-model" class="field-control"></select></label>
+        </div>
+        <div id="assistant-chat-log" class="assistant-chat-log" role="log" aria-label="对话"></div>
+        <p class="assistant-chat-error" id="assistant-chat-error" role="alert"></p>
+        <form id="assistant-chat-form" class="assistant-compose">
+          <textarea id="assistant-chat-input" class="field-control" rows="2" maxlength="6000" autofocus aria-label="聊天消息" placeholder="输入消息，Enter 发送"></textarea>
+          <button type="submit" id="assistant-chat-send" class="primary">发送 ${icon('arrow-up-right')}</button>
+        </form>
+        <p class="field-hint">聊天消息会发送至模型通道；密码和 2FA 请通过下方账号管理填写。</p>
+        <details class="group-members">
+          <summary>账号管理 · 本机</summary>
+          <div class="member-picker">
+            <input type="search" id="assistant-account-search" class="field-control" placeholder="搜索账号名称或登录账号" aria-label="搜索本机账号">
+            <div id="assistant-accounts" class="assistant-accounts"></div>
+            <form class="sheet-form" id="assistant-form" autocomplete="off">
         <label class="form-field"><span class="field-label">账号信息 · 本机解析</span>
           <textarea class="field-control" id="assistant-account-text" maxlength="12000" spellcheck="false" placeholder="例如：帮我添加一个 Claude Code 账号，邮箱是 name@example.com，放到工作组。"></textarea></label>
         <small class="field-hint">批量添加：每行一条「邮箱---密码---2FA 密钥」，全部在本机校验。</small>
+        ${formError}<div class="sheet-actions"><button type="submit" class="primary">添加账号</button></div></form>
+          </div>
+        </details>
         <details class="group-members">
           <summary>模型通道 · GPT‑6.2 / 6.3</summary>
           <div class="member-picker">
@@ -226,17 +248,16 @@ export function paintScreen(vault, screen) {
               <textarea class="field-control" id="assistant-channel" maxlength="64000" spellcheck="false"></textarea></label>
             <label class="form-field"><span class="field-label">API 地址（单独填写密钥时必填）</span>
               <input type="url" class="field-control" id="assistant-address" placeholder="https://example.com/v1"></label>
-            <small class="field-hint">模型请求会发送 API 密钥和下方描述。HTTP 通道不会加密传输，账号信息框中的内容在本机解析。</small>
+            <small class="field-hint">HTTP 通道不会加密传输。</small>
             <div class="sheet-actions">
               <button type="button" class="secondary" data-action="assistant-connect">保存通道并读取模型</button>
             </div>
-            <label class="form-field"><span class="field-label">模型</span>
-              <select id="assistant-model" class="field-control"></select></label>
-            <label class="form-field"><span class="field-label">账号描述 · 发给模型</span>
-              <textarea class="field-control" id="assistant-description" maxlength="800" placeholder="例如：这是工作用的 Claude Code 账号，放进工作分组"></textarea></label>
             <p class="field-hint" id="assistant-status" role="status"></p>
           </div>
-        </details>${formError}${actions('添加账号')}</form>`);
+        </details></div>`);
+      showAssistantModels(screen.models || ['gpt-6.2-sol', 'gpt-6.2-astra']);
+      showAssistantAccounts(vault.accounts);
+      paintAssistantChat();
       break;
     case 'agent-relogin': {
       const account = vault.accounts.find(a => a.id === screen.id);
@@ -306,6 +327,7 @@ export function paintScreen(vault, screen) {
       break;
   }
   byId('sheet').classList.toggle('drawer', screen.kind === 'detail');
+  byId('sheet').classList.toggle('assistant-chat-sheet', screen.kind === 'account-assistant');
 }
 
 export function syncSettings(preferences) {

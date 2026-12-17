@@ -139,6 +139,30 @@ namespace KeyIsle
             catch (InvalidOperationException) { throw new InvalidDataException("模型返回的建议格式无效，请重试。"); }
         }
 
+        internal async Task<string> Chat(string model, object history)
+        {
+            if (!Allowed(model)) throw new InvalidDataException("只支持 GPT‑6.2 或 GPT‑6.3 系列。");
+            var entries = history as System.Collections.IList;
+            if (entries == null || entries.Count < 1 || entries.Count > 21 || entries.Count % 2 == 0)
+                throw new InvalidDataException("对话内容无效。");
+            var messages = new List<object> { new { role = "system", content = "You are a helpful chat assistant. The local app has a separate account management panel. You have no access to the user's accounts or credentials. Never claim to have changed an account." } };
+            for (int i = 0; i < entries.Count; i++)
+            {
+                string role = QuotaData.Field(entries[i], "role") as string;
+                string text = QuotaData.Field(entries[i], "content") as string;
+                if (role != (i % 2 == 0 ? "user" : "assistant") || String.IsNullOrWhiteSpace(text) || text.Length > (role == "user" ? 6000 : 24000))
+                    throw new InvalidDataException("对话内容过长或格式无效。");
+                if (role == "user" && Regex.IsMatch(text, @"otpauth://|sk-[a-z0-9-]{8,}|\S+@\S+---|(?:密码|密钥|验证码|password|secret|token)\s*[:：=]", RegexOptions.IgnoreCase))
+                    throw new InvalidDataException("检测到可能的密钥或登录信息，请改在「账号管理」中处理。");
+                messages.Add(new { role = role, content = text });
+            }
+            var response = await Request("/chat/completions", new { model = model, store = false, messages = messages });
+            var choices = QuotaData.Field(response, "choices") as System.Collections.IList;
+            var answer = choices == null || choices.Count == 0 ? null : QuotaData.Field(QuotaData.Field(choices[0], "message"), "content") as string;
+            if (String.IsNullOrWhiteSpace(answer)) throw new InvalidDataException("模型没有返回回复，请重试。");
+            return answer.Length <= 24000 ? answer : answer.Substring(0, 24000);
+        }
+
         public void Dispose() { http.Dispose(); }
     }
 }

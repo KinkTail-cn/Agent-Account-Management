@@ -164,6 +164,10 @@ namespace KeyIsle
                         accountAssistant.Configure((string)channel["baseUrl"], (string)channel["key"]);
                         break;
                     case "assistantModels": value = await accountAssistant.Discover(); break;
+                    case "assistantChat":
+                        var chat = (Dictionary<string, object>)payload;
+                        value = await accountAssistant.Chat((string)chat["model"], chat["messages"]);
+                        break;
                     case "assistantSuggest":
                         var assistant = (Dictionary<string, object>)payload;
                         value = await accountAssistant.Suggest((string)assistant["model"], (string)assistant["description"]);

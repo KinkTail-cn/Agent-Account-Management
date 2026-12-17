@@ -306,6 +306,23 @@ p {
 .update-product { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; }
 .update-product img { width: 42px; height: 42px; }
 .update-product p { font-size: 12px; margin-top: 3px; color: var(--muted); }
+.sheet.assistant-chat-sheet { width: min(880px, calc(100vw - 28px)); max-height: 92dvh; }
+.assistant-page { display: grid; gap: 10px; }
+.assistant-toolbar, .assistant-compose { display: flex; align-items: center; gap: 10px; }
+.assistant-model-label { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.assistant-chat-log { height: clamp(160px, 43vh, 520px); overflow: auto; padding: 12px; border-radius: 16px; background: var(--soft); }
+.assistant-empty { display: grid; align-content: center; text-align: center; height: 100%; gap: 8px; color: var(--muted); }
+.assistant-message { width: fit-content; max-width: min(84%, 660px); margin-bottom: 14px; }
+.assistant-message.user { margin-left: auto; }
+.assistant-message small { display: block; color: var(--muted); margin: 0 6px 4px; }
+.assistant-message div { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; padding: 10px 14px; border-radius: 16px; background: var(--surface); }
+.assistant-message.user div { background: var(--tint); }
+.assistant-compose textarea { flex: 1; min-width: 0; }
+.assistant-chat-error { color: var(--danger); font-size: 12px; }
+.assistant-chat-error:empty { display: none; }
+.assistant-accounts { display: grid; gap: 5px; max-height: 180px; overflow: auto; padding: 2px; }
+.assistant-account { justify-content: space-between; text-align: left; }
+.assistant-account span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #update-pane .sheet-actions { margin-top: 18px; }
 .device-icon {
   height: 36px;
