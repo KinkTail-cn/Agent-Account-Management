@@ -192,7 +192,7 @@ function back() {
   paintCurrent();
 }
 
-function newAccount(id, agent = active === 'agents', fields = {}, hints = []) {
+function newAccount(id, agent = active === 'agents') {
   const record = id && findAccount(id);
   const draft = record
     ? {...record}
@@ -208,7 +208,7 @@ function newAccount(id, agent = active === 'agents', fields = {}, hints = []) {
         favorite: active === 'favorites',
         otp: null
       };
-  open({kind: 'account', id, hints, requireClient: !id && agent, draft: {...draft, otpInput: '', removeOtp: false, ...fields}});
+  open({kind: 'account', id, requireClient: !id && agent, draft: {...draft, otpInput: '', removeOtp: false}});
 }
 
 async function prepareAssistantAccount(form) {
@@ -226,12 +226,17 @@ async function prepareAssistantAccount(form) {
       : {};
     if (current() !== screen) return;
     const {draft, notices} = parseAccountText(text, vault.groups, suggestion);
-    if (draft.agentClient && !getClient(draft.agentClient)) {
-      delete draft.agentClient;
-      notices.push('请手动选择可用客户端。');
-    }
-    closeSheet(true);
-    newAccount(null, active === 'agents' || Boolean(draft.agentClient), draft, notices);
+    if (notices.length) throw new Error(notices.join(' '));
+    if (draft.agentClient && !getClient(draft.agentClient)) throw new Error('请填写可用的客户端。');
+    if (!draft.name) draft.name = draft.login;
+    await saveAccount({
+      groupId: findGroup(active)?.id || null,
+      agentClient: active === 'agents' ? defaultClient() || null : null,
+      favorite: active === 'favorites',
+      recordStatus: null,
+      agentFolder: null,
+      ...draft
+    });
   } finally {
     screen.busy = false;
     button.disabled = false;
@@ -260,13 +265,14 @@ function websiteAddress(raw) {
   return url.href;
 }
 
-async function saveAccount() {
+async function saveAccount(assistantFields) {
   const screen = current();
-  const fields = readAccountForm();
+  const fields = assistantFields || readAccountForm();
+  const invalid = assistantFields ? (_id, message) => report(message) : validField;
   fields.name = fields.name.trim();
   fields.login = fields.login.trim();
-  if (!fields.name) return validField('account-name', '请输入账号名称。');
-  if (!fields.login) return validField('account-login', '请输入登录账号。');
+  if (!fields.login) return invalid('account-login', '请在账号信息中填写登录账号。');
+  if (!fields.name) return invalid('account-name', '请输入账号名称。');
   if (screen.requireClient && !fields.agentClient) {
     dialog.querySelector('.client-picker').open = true;
     return validField('agent-client', '请为切换账号选择客户端。');
@@ -275,18 +281,18 @@ async function saveAccount() {
   try {
     fields.website = websiteAddress(fields.website);
   } catch {
-    return validField('account-website', '请输入有效的 HTTP 或 HTTPS 网站地址。');
+    return invalid('account-website', '请输入有效的 HTTP 或 HTTPS 网站地址。');
   }
   const targetId = screen.id || crypto.randomUUID();
   await commit(
     async (next) => {
-      let otp = screen.draft.removeOtp ? null : screen.draft.otp;
+      let otp = screen.draft?.removeOtp ? null : screen.draft?.otp;
       const typed = fields.otpInput.trim();
       if (typed) {
         try {
           otp = await native('parseOtp', typed);
         } catch (error) {
-          validField('account-otp', error.message);
+          if (!assistantFields) validField('account-otp', error.message);
           throw error;
         }
       }

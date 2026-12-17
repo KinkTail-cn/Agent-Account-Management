@@ -73,7 +73,7 @@ export function parseAccountText(text, groups, suggestion = {}) {
   }
   const emails = [...new Set(prefix.match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) || [])];
   if (!fields.login && emails.length === 1) fields.login = emails[0];
-  if (!fields.login && emails.length > 1) notices.push('发现多个邮箱，请手动选择登录账号。');
+  if (!fields.login && emails.length > 1) notices.push('发现多个邮箱，请用「登录账号：」指定要添加的账号。');
   const otpLink = prefix.match(/otpauth:\/\/totp\/[^\s，；、]+/i)?.[0];
   if (!fields.otpInput && otpLink) fields.otpInput = otpLink;
   const explicitClient = fields.client || suggestion.client;
@@ -83,13 +83,13 @@ export function parseAccountText(text, groups, suggestion = {}) {
       : aliases.some(alias => new RegExp(`(^|[^a-z0-9@.])${alias}(?=$|[^a-z0-9@.])`).test(clientText)));
   const choices = clients.filter(([, aliases]) => aliases.includes(clientText));
   const chosenClient = choices.length === 1 ? choices[0][0] : clients.length === 1 ? clients[0][0] : null;
-  if (explicitClient && !chosenClient) notices.push('未识别客户端，请在表单中选择。');
+  if (explicitClient && !chosenClient) notices.push('未识别客户端，请填写完整的客户端名称。');
   if (!matches.length && !fields.login && !fields.otpInput && !chosenClient && !suggestion.name)
     throw new Error('未识别到账号信息。请按示例填写，或提供完整邮箱。');
   const groupName = fields.group || suggestion.group;
   const group = groupName && groups.find(item => normalize(item.name) === normalize(groupName));
   if (groupName && !group && normalize(groupName) !== '未分组')
-    notices.push('找不到指定分组，可以在表单中选择或新建。');
+    notices.push('找不到指定分组，请填写已有分组名称，或填「未分组」。');
   const draft = {
     name: fields.name || suggestion.name || (chosenClient ? clientNames[chosenClient][0] : ''),
     login: fields.login || '',

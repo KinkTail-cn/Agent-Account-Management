@@ -43,7 +43,6 @@ function accountForm(vault, screen) {
   return frame(
     screen.id ? '编辑账号' : '添加账号',
     `<form id="account-form" class="sheet-form" autocomplete="off">
-    ${screen.hints?.length ? `<p class="field-hint" role="status">${escape(screen.hints.join(' '))}</p>` : ''}
     <div class="form-field"><label for="account-name">账号名称</label><input id="account-name" name="name" class="field-control" maxlength="100" required placeholder="例如：工作邮箱" value="${escape(draft.name)}" autofocus></div>
     <div class="form-field"><label for="account-login">登录账号</label><input id="account-login" name="login" class="field-control" maxlength="250" required placeholder="用户名、邮箱或手机号" spellcheck="false" value="${escape(draft.login)}"></div>
     <div class="form-field"><label for="account-status">账号状态<span class="optional">手动标记</span></label><select class="field-control" id="account-status" name="recordStatus"><option value="">未标记</option>${Object.entries(recordStates).map(([id, label]) => `<option value="${id}"${draft.recordStatus === id ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
@@ -236,7 +235,7 @@ export function paintScreen(vault, screen) {
               <textarea class="field-control" id="assistant-description" maxlength="800" placeholder="例如：这是工作用的 Claude Code 账号，放进工作分组"></textarea></label>
             <p class="field-hint" id="assistant-status" role="status"></p>
           </div>
-        </details>${formError}${actions('预填账号表单')}</form>`);
+        </details>${formError}${actions('添加账号')}</form>`);
       break;
     case 'agent-relogin': {
       const account = vault.accounts.find(a => a.id === screen.id);
