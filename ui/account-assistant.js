@@ -12,7 +12,7 @@ const labelFields = new Map(Object.entries(labels).flatMap(([field, names]) =>
   names.map(name => [normalize(name), field])));
 const labelPattern = [...labelFields.keys()].sort((a, b) => b.length - a.length)
   .map(label => label.replace(/ /g, '\\s*')).join('|');
-const fieldPattern = new RegExp(`(?:^|[\\s，,；;、])(${labelPattern})\\s*[:：=是]\\s*`, 'giu');
+const fieldPattern = new RegExp(`(?:^|[\\s，,；;、。])(${labelPattern})[ \\t]*(?:[:：=]|为|是)[ \\t]*`, 'giu');
 const clientNames = {
   'chatgpt-desktop': ['chatgpt', 'chatgpt 桌面版', 'gpt', 'codex 桌面版'],
   'chatgpt-web': ['chatgpt 网页', 'chatgpt 网页版', 'chatgpt 网页窗口'],
@@ -22,6 +22,10 @@ const clientNames = {
   'antigravity-app': ['antigravity', 'antigravity 桌面版'],
   'antigravity-ide': ['antigravity ide']
 };
+const clientAliases = Object.entries(clientNames).flatMap(([id, aliases]) =>
+  [id, ...aliases].map(alias => ({id, alias}))).sort((a, b) => b.alias.length - a.alias.length);
+const emailPattern = /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
+const groupPhrase = /(?:放(?:进|入|到)|加(?:入|进|到)|归(?:到|入|类到))\s*[「“"]?([^，,；;。\r\n」”"]+)/u;
 let discoveredModels;
 let selectedModel;
 
@@ -62,32 +66,44 @@ export function parseAccountText(text, groups, suggestion = {}) {
     const label = normalize(match[1]);
     const field = labelFields.get(label) || labelFields.get(label.replace(/ /g, ''));
     const end = matches[index + 1]?.index ?? text.length;
-    const raw = text.slice(match.index + match[0].length, end).trim();
+    let raw = text.slice(match.index + match[0].length, end).trim();
+    const nextClause = /[，,；;。]\s*(?=(?:放(?:进|入|到)|加(?:入|进|到)|归(?:到|入|类到)))/u.exec(raw);
+    if (nextClause && field !== 'password' && field !== 'otpInput') raw = raw.slice(0, nextClause.index);
     // Preserve punctuation in secrets. Use newlines to delimit values that contain other field labels.
-    const value = field === 'password' || field === 'otpInput' ? raw : raw.replace(/[,，;；、]+$/u, '').trimEnd();
+    const value = field === 'password' || field === 'otpInput' ? raw : raw.replace(/[,，;；、。]+$/u, '').trimEnd();
     if (!value) continue;
     if (fields[field] !== undefined && fields[field] !== value) {
       throw new Error('检测到同一字段有多个值。请每次只填写一个账号，每项保留一个值。');
     }
     fields[field] = value;
   }
-  const emails = [...new Set(prefix.match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) || [])];
+  const emails = [...new Set((fields.login || prefix).match(emailPattern) || [])];
+  if (fields.login && emails.length === 1) fields.login = emails[0];
   if (!fields.login && emails.length === 1) fields.login = emails[0];
   if (!fields.login && emails.length > 1) notices.push('发现多个邮箱，请用「登录账号：」指定要添加的账号。');
   const otpLink = prefix.match(/otpauth:\/\/totp\/[^\s，；、]+/i)?.[0];
   if (!fields.otpInput && otpLink) fields.otpInput = otpLink;
   const explicitClient = fields.client || suggestion.client;
-  const clientText = normalize(explicitClient || prefix.replaceAll(otpLink || '\u0000', ''));
-  const clients = Object.entries(clientNames).filter(([id, aliases]) =>
-    explicitClient ? id === clientText || aliases.includes(clientText)
-      : aliases.some(alias => new RegExp(`(^|[^a-z0-9@.])${alias}(?=$|[^a-z0-9@.])`).test(clientText)));
-  const choices = clients.filter(([, aliases]) => aliases.includes(clientText));
-  const chosenClient = choices.length === 1 ? choices[0][0] : clients.length === 1 ? clients[0][0] : null;
+  let clientText = normalize(explicitClient || prefix.replace(emailPattern, ' ').replaceAll(otpLink || '\u0000', ''));
+  const clients = new Set();
+  for (const {id, alias} of clientAliases) {
+    if (explicitClient) {
+      if (alias === clientText) clients.add(id);
+      continue;
+    }
+    const pattern = new RegExp(`(^|[^a-z0-9@.])${alias}(?=$|[^a-z0-9@.-])`);
+    if (!pattern.test(clientText)) continue;
+    clients.add(id);
+    clientText = clientText.replace(pattern, '$1 ');
+  }
+  const chosenClient = clients.size === 1 ? [...clients][0] : null;
+  if (!explicitClient && clients.size > 1) notices.push('发现多个客户端，请用「客户端：」指定一个。');
   if (explicitClient && !chosenClient) notices.push('未识别客户端，请填写完整的客户端名称。');
   if (!matches.length && !fields.login && !fields.otpInput && !chosenClient && !suggestion.name)
     throw new Error('未识别到账号信息。请按示例填写，或提供完整邮箱。');
-  const groupName = fields.group || suggestion.group;
-  const group = groupName && groups.find(item => normalize(item.name) === normalize(groupName));
+  const groupName = fields.group || suggestion.group || text.match(groupPhrase)?.[1]?.trim();
+  const group = groupName && (groups.find(item => normalize(item.name) === normalize(groupName))
+    || groups.find(item => normalize(item.name) === normalize(groupName).replace(/(?:分组|组)$/u, '')));
   if (groupName && !group && normalize(groupName) !== '未分组')
     notices.push('找不到指定分组，请填写已有分组名称，或填「未分组」。');
   const draft = {
