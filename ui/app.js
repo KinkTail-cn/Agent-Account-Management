@@ -1,4 +1,5 @@
 import {native} from './bridge.js';
+import {parseAccountText, importAssistantChannel, showAssistantModels} from './account-assistant.js';
 import {initializeUpdates, runUpdate} from './updates.js';
 import {byId, escape, icon} from './components.js';
 import {renderLibrary} from './library.js';
@@ -191,7 +192,7 @@ function back() {
   paintCurrent();
 }
 
-function newAccount(id, agent = active === 'agents') {
+function newAccount(id, agent = active === 'agents', fields = {}, hints = []) {
   const record = id && findAccount(id);
   const draft = record
     ? {...record}
@@ -207,7 +208,34 @@ function newAccount(id, agent = active === 'agents') {
         favorite: active === 'favorites',
         otp: null
       };
-  open({kind: 'account', id, requireClient: !id && agent, draft: {...draft, otpInput: '', removeOtp: false}});
+  open({kind: 'account', id, hints, requireClient: !id && agent, draft: {...draft, otpInput: '', removeOtp: false, ...fields}});
+}
+
+async function prepareAssistantAccount(form) {
+  const screen = current();
+  if (screen.busy) return;
+  screen.busy = true;
+  const button = form.querySelector('[type=submit]');
+  button.disabled = true;
+  try {
+    const text = byId('assistant-account-text').value.trim();
+    const description = byId('assistant-description').value.trim();
+    if (byId('assistant-channel').value.trim()) throw new Error('请先保存输入的模型通道配置。');
+    const suggestion = description
+      ? await native('assistantSuggest', {model: byId('assistant-model').value, description})
+      : {};
+    if (current() !== screen) return;
+    const {draft, notices} = parseAccountText(text, vault.groups, suggestion);
+    if (draft.agentClient && !getClient(draft.agentClient)) {
+      delete draft.agentClient;
+      notices.push('请手动选择可用客户端。');
+    }
+    closeSheet(true);
+    newAccount(null, active === 'agents' || Boolean(draft.agentClient), draft, notices);
+  } finally {
+    screen.busy = false;
+    button.disabled = false;
+  }
 }
 
 function openGroupEditor(id) {
@@ -404,6 +432,34 @@ function sortMenu() {
 async function handleAction(button) {
   const {action, id, value, field} = button.dataset;
   switch (action) {
+    case 'account-assistant': {
+      const screen = {kind: 'account-assistant'};
+      open(screen);
+      const settings = await native('assistantDefaults');
+      if (current() === screen) {
+        showAssistantModels(settings.models);
+        byId('assistant-status').textContent = settings.configured ? '通道已保存。可刷新通道模型列表。' : '';
+      }
+      break;
+    }
+    case 'assistant-connect': {
+      const screen = current();
+      if (screen.busy) break;
+      screen.busy = true;
+      button.disabled = true;
+      try {
+        const input = byId('assistant-channel');
+        if (input.value.trim()) {
+          await native('assistantConfigure', importAssistantChannel(input.value, byId('assistant-address').value));
+          input.value = '';
+        }
+        const models = await native('assistantModels');
+        if (current() !== screen) break;
+        showAssistantModels(models, true);
+        byId('assistant-status').textContent = models.length ? `找到 ${models.length} 个可选模型。` : '通道未列出 GPT‑6.2 或 GPT‑6.3 模型。';
+      } finally { screen.busy = false; button.disabled = false; }
+      break;
+    }
     case 'updates': open({kind: 'updates'}); break;
     case 'update-check':
     case 'update-download':
@@ -759,6 +815,12 @@ document.addEventListener('click', (event) => {
 document.addEventListener('submit', (event) => {
   event.preventDefault();
   if (saving) return;
+  if (event.target.id === 'assistant-form') {
+    prepareAssistantAccount(event.target).catch(error => {
+      if (event.target.isConnected) report(error.message);
+    });
+    return;
+  }
   if (event.target.id === 'google-code-form') {
     submitGoogleCode();
     return;

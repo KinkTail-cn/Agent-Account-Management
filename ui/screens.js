@@ -43,6 +43,7 @@ function accountForm(vault, screen) {
   return frame(
     screen.id ? '编辑账号' : '添加账号',
     `<form id="account-form" class="sheet-form" autocomplete="off">
+    ${screen.hints?.length ? `<p class="field-hint" role="status">${escape(screen.hints.join(' '))}</p>` : ''}
     <div class="form-field"><label for="account-name">账号名称</label><input id="account-name" name="name" class="field-control" maxlength="100" required placeholder="例如：工作邮箱" value="${escape(draft.name)}" autofocus></div>
     <div class="form-field"><label for="account-login">登录账号</label><input id="account-login" name="login" class="field-control" maxlength="250" required placeholder="用户名、邮箱或手机号" spellcheck="false" value="${escape(draft.login)}"></div>
     <div class="form-field"><label for="account-status">账号状态<span class="optional">手动标记</span></label><select class="field-control" id="account-status" name="recordStatus"><option value="">未标记</option>${Object.entries(recordStates).map(([id, label]) => `<option value="${id}"${draft.recordStatus === id ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
@@ -214,6 +215,29 @@ function settings(screen) {
 export function paintScreen(vault, screen) {
   const content = byId('sheet-content');
   switch (screen.kind) {
+    case 'account-assistant':
+      content.innerHTML = frame('账号助手', `<form class="sheet-form" id="assistant-form" autocomplete="off">
+        <label class="form-field"><span class="field-label">账号信息 · 本机解析</span>
+          <textarea class="field-control" id="assistant-account-text" maxlength="12000" spellcheck="false" placeholder="名称：工作账号&#10;邮箱：name@example.com&#10;客户端：ChatGPT 桌面版&#10;分组：工作"></textarea></label>
+        <details class="group-members">
+          <summary>模型通道 · GPT‑6.2 / 6.3</summary>
+          <div class="member-picker">
+            <label class="form-field"><span class="field-label">API 配置 JSON 或密钥</span>
+              <textarea class="field-control" id="assistant-channel" maxlength="64000" spellcheck="false"></textarea></label>
+            <label class="form-field"><span class="field-label">API 地址（单独填写密钥时必填）</span>
+              <input type="url" class="field-control" id="assistant-address" placeholder="https://example.com/v1"></label>
+            <small class="field-hint">模型请求会发送 API 密钥和下方描述。HTTP 通道不会加密传输，账号信息框中的内容在本机解析。</small>
+            <div class="sheet-actions">
+              <button type="button" class="secondary" data-action="assistant-connect">保存通道并读取模型</button>
+            </div>
+            <label class="form-field"><span class="field-label">模型</span>
+              <select id="assistant-model" class="field-control"></select></label>
+            <label class="form-field"><span class="field-label">账号描述 · 发给模型</span>
+              <textarea class="field-control" id="assistant-description" maxlength="800" placeholder="例如：这是工作用的 Claude Code 账号，放进工作分组"></textarea></label>
+            <p class="field-hint" id="assistant-status" role="status"></p>
+          </div>
+        </details>${formError}${actions('预填账号表单')}</form>`);
+      break;
     case 'agent-relogin': {
       const account = vault.accounts.find(a => a.id === screen.id);
       const terminal = ['codex-cli', 'claude-code'].includes(account.agentClient);

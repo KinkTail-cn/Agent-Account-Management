@@ -18,6 +18,7 @@ namespace KeyIsle
         private const string Page = Origin + "/index.html";
         private readonly VaultStore store = new VaultStore();
         private readonly AgentSessions agents = new AgentSessions();
+        private readonly AccountAssistant accountAssistant = new AccountAssistant();
         private readonly QuotaService quotas = new QuotaService();
         private readonly AntigravityLogin googleLogin = new AntigravityLogin();
         private readonly ReleaseUpdates updates = new ReleaseUpdates();
@@ -157,6 +158,16 @@ namespace KeyIsle
                         break;
                     case "parseOtp": value = Totp.Parse((string)payload); break;
                     case "agentCatalog": value = AgentSessions.Catalog(); break;
+                    case "assistantDefaults": value = accountAssistant.Settings(); break;
+                    case "assistantConfigure":
+                        var channel = (Dictionary<string, object>)payload;
+                        accountAssistant.Configure((string)channel["baseUrl"], (string)channel["key"]);
+                        break;
+                    case "assistantModels": value = await accountAssistant.Discover(); break;
+                    case "assistantSuggest":
+                        var assistant = (Dictionary<string, object>)payload;
+                        value = await accountAssistant.Suggest((string)assistant["model"], (string)assistant["description"]);
+                        break;
                     case "agentQuota":
                         var query = (Dictionary<string, object>)payload;
                         var record = store.Load().accounts.First(a => a.id == (string)query["id"] && a.agentClient == (string)query["client"]);
@@ -313,6 +324,7 @@ namespace KeyIsle
             ClearSensitiveClipboard();
             clipboardTimer.Dispose();
             agents.Dispose();
+            accountAssistant.Dispose();
             quotas.Dispose();
             googleLogin.Dispose();
             updates.Dispose();
