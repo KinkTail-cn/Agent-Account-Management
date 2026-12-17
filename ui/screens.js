@@ -218,6 +218,7 @@ export function paintScreen(vault, screen) {
       content.innerHTML = frame('账号助手', `<form class="sheet-form" id="assistant-form" autocomplete="off">
         <label class="form-field"><span class="field-label">账号信息 · 本机解析</span>
           <textarea class="field-control" id="assistant-account-text" maxlength="12000" spellcheck="false" placeholder="例如：帮我添加一个 Claude Code 账号，邮箱是 name@example.com，放到工作组。"></textarea></label>
+        <small class="field-hint">批量添加：每行一条「邮箱---密码---2FA 密钥」，全部在本机校验。</small>
         <details class="group-members">
           <summary>模型通道 · GPT‑6.2 / 6.3</summary>
           <div class="member-picker">

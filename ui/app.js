@@ -1,5 +1,5 @@
 import {native} from './bridge.js';
-import {parseAccountText, importAssistantChannel, showAssistantModels} from './account-assistant.js';
+import {parseAccountRows, parseAccountText, importAssistantChannel, showAssistantModels} from './account-assistant.js';
 import {initializeUpdates, runUpdate} from './updates.js';
 import {byId, escape, icon} from './components.js';
 import {renderLibrary} from './library.js';
@@ -219,6 +219,34 @@ async function prepareAssistantAccount(form) {
   button.disabled = true;
   try {
     const text = byId('assistant-account-text').value.trim();
+    const rows = parseAccountRows(byId('assistant-account-text').value);
+    if (rows) {
+      const agentClient = active === 'agents' ? defaultClient() || null : null;
+      const groupId = findGroup(active)?.id || null;
+      await commit(async next => {
+        const existing = new Set(next.accounts
+          .filter(account => (account.agentClient || null) === agentClient)
+          .map(account => account.login.trim().toLowerCase()));
+        for (const row of rows) {
+          if (existing.has(row.login.toLowerCase())) throw new Error(`第 ${row.number} 行：这个邮箱在当前客户端下已存在。整批未保存。`);
+        }
+        const now = Date.now();
+        for (const {number, login, password, otpInput} of rows) {
+          let otp;
+          try { otp = await native('parseOtp', otpInput); }
+          catch (error) { throw new Error(`第 ${number} 行：${error.message} 整批未保存。`); }
+          next.accounts.push({id: crypto.randomUUID(), name: login.slice(0, 100), login, password, otp,
+            groupId, agentClient, website: '', note: '', favorite: active === 'favorites', created: now, updated: now});
+        }
+      }, () => {
+        active = agentClient ? 'agents' : groupId || 'all';
+        search.value = '';
+        render();
+        closeSheet();
+        notice(`已添加 ${rows.length} 个账号`);
+      });
+      return;
+    }
     const description = byId('assistant-description').value.trim();
     if (byId('assistant-channel').value.trim()) throw new Error('请先保存输入的模型通道配置。');
     const suggestion = description

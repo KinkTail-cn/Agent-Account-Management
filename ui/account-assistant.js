@@ -26,6 +26,25 @@ const clientAliases = Object.entries(clientNames).flatMap(([id, aliases]) =>
   [id, ...aliases].map(alias => ({id, alias}))).sort((a, b) => b.alias.length - a.alias.length);
 const emailPattern = /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
 const groupPhrase = /(?:放(?:进|入|到)|加(?:入|进|到)|归(?:到|入|类到))\s*[「“"]?([^，,；;。\r\n」”"]+)/u;
+
+export function parseAccountRows(text) {
+  const lines = text.split(/\r?\n/).map((line, index) => ({line, number: index + 1})).filter(row => row.line.trim());
+  const email = new RegExp(`^${emailPattern.source}$`, 'i');
+  if (!lines.some(({line}) => email.test(line.split('---')[0].trim()) && line.includes('---'))) return null;
+  const seen = new Set();
+  return lines.map(({line, number}) => {
+    const parts = line.split('---');
+    const [login, password, otpInput] = parts.map(value => value.trim());
+    if (parts.length !== 3 || !email.test(login) || !password || !otpInput)
+      throw new Error(`第 ${number} 行：请使用「邮箱---密码---2FA 密钥」。`);
+    if (login.length > 250 || password.length > 1024 || otpInput.length > 4096)
+      throw new Error(`第 ${number} 行：邮箱、密码或 2FA 密钥超过长度限制。`);
+    const key = login.toLowerCase();
+    if (seen.has(key)) throw new Error(`第 ${number} 行：邮箱在这批数据中重复。`);
+    seen.add(key);
+    return {number, login, password, otpInput};
+  });
+}
 let discoveredModels;
 let selectedModel;
 
